@@ -7,7 +7,7 @@ Imagen personalizada de **Fedora Atomic** basada en **Universal Blue (`ghcr.io/u
 - **Display Manager / Greeter:** `greetd` + [Noctalia Greeter](https://github.com/noctalia-dev/noctalia-greeter) sincronizado con el fondo, tema y avatar del usuario (`accountsservice`).
 - **Terminal y Shell:** `alacritty` + `fish` (con fuentes *JetBrains Mono Nerd Font*, `btop`, `fastfetch`, `ripgrep`, `jq`, `yq` y `wl-clipboard`).
 - **Navegación y Ofimática:** `Firefox`, `LibreOffice` (con fuentes métricas compatibles con MS Office: *Carlito* y *Caladea*), `Text Editor` (GTK4), `Calculadora` y `Papers` (PDFs y documentos).
-- **Desarrollo:** Visual Studio Code nativo + `distrobox` y `podman-compose` (entornos reproducibles sin tocar el sistema base).
+- **Desarrollo:** Visual Studio Code nativo + `incus` (`incus-tools`, contenedores de sistema LXC con activación bajo demanda para entornos aislados, agentes de código CLI y laboratorios de Ansible), `distrobox` y `podman-compose` (entornos reproducibles sin tocar el sistema base).
 - **Gaming:** Steam nativo con reglas de mandos (`steam-devices`) y overlay `mangohud`.
 - **Gestión de aplicaciones:** `Bazaar` (tienda moderna), `Warehouse` (limpieza y versiones) y `Flatseal` (permisos de Flatpak).
 - **Herramientas del Sistema, Hardware, Red e Impresión:** `Mission Center` (monitor de recursos, GPU, red por proceso con `nethogs` y consumo eléctrico RAPL), `Baobab` (espacio en disco), `Discos` (`gnome-disk-utility`), `GParted` (particionado avanzado con soporte `exfatprogs`, `ntfs-3g`/`ntfsprogs` y `dosfstools`, y `mate-polkit` como proveedor ligero de `PolicyKit-authentication-agent`), `File Roller` (comprimidos con `7zip`, `unrar`, `unar` y `unzip`), `Blueman` (Bluetooth bajo demanda vía D-Bus, con autostart enmascarado para no duplicar el widget de Noctalia), `pavucontrol` (audio), `nm-connection-editor` + `nm-connection-editor-desktop` (red y WireGuard), `CUPS` + `Avahi`/`nss-mdns` + `system-config-printer` (impresión en red e IPP/USB), `bolt` (docks Thunderbolt/USB4), `pciutils` (`lspci`) y `usbutils` (`lsusb`), `Seahorse` + `oo7` (`oo7-daemon`, `oo7-portal`, `pam_oo7` como llavero de secretos moderno en Rust), soporte de **tarjetas inteligentes / DNIe** (`pcsc-lite`, `pcsc-lite-ccid`, `opensc` y `p11-kit-server` activados bajo demanda), `lm_sensors` (temperaturas), `powertop` (diagnóstico de consumo energético), `brightnessctl` y `ddcutil` (brillo de monitores).
@@ -227,7 +227,47 @@ pkcs11-tool --list-slots
   flatpak override --user --filesystem=xdg-run/p11-kit/pkcs11 <ID.del.navegador>
   ```
 
-### 5. Atajos de teclado esenciales (Niri)
+### 5. Contenedores de sistema con Incus (entornos aislados, agentes CLI y Ansible)
+
+La imagen incluye **Incus** (`incus`, `incus-client`, `incus-tools`, `lxcfs` y la política SELinux integrada en `container-selinux`) activado bajo demanda mediante **`incus.socket`** (no consume RAM ni CPU mientras no lo uses). A diferencia de Distrobox, los contenedores de sistema de Incus cuentan con su propio `systemd` (PID 1) y **no** exponen `/run/host`, ni tu `$HOME` real, ni el bus D-Bus de sesión (protegiendo tu llavero `oo7` y tus sesiones del navegador frente a agentes de código CLI).
+
+#### Puesta en marcha inicial (una sola vez en el equipo)
+1. Añade tu usuario al grupo `incus-admin` (copiándolo antes desde `/usr/lib/group` a `/etc/group` si actualizaste un sistema existente) y verifica el rango `subuid`/`subgid` de `root` (compatible tanto con Fish como con Bash):
+   ```bash
+   sudo sh -c '
+     grep -q "^incus-admin:" /etc/group || grep "^incus-admin:" /usr/lib/group >> /etc/group
+     for f in /etc/subuid /etc/subgid; do
+       grep -q "^root:" "$f" || printf "root:1000000:1000000000\n" >> "$f"
+     done
+   '
+   sudo usermod -aG incus-admin "$USER"
+   ```
+   *(Cierra sesión y vuelve a entrar para aplicar la pertenencia a `incus-admin`).*
+2. Inicializa Incus (en instalaciones Btrfs de Fedora Atomic elige el driver **`btrfs`** para tener *snapshots* y clonado *copy-on-write* instantáneos en `/var/lib/incus`):
+   ```bash
+   incus admin init
+   ```
+3. Autoriza el puente `incusbr0` en `firewalld` para que los contenedores tengan DHCP, DNS y salida a red:
+   ```bash
+   sudo firewall-cmd --zone=trusted --change-interface=incusbr0 --permanent
+   sudo firewall-cmd --reload
+   ```
+
+#### Crear un contenedor de desarrollo aislado (`devbox`) con Podman anidado y carpeta compartida
+1. Lanza el contenedor activando `security.nesting=true` (permite ejecutar contenedores **Podman** dentro sin exponer el host):
+   ```bash
+   incus launch images:fedora/45 devbox -c security.nesting=true
+   ```
+2. Monta **únicamente** tu carpeta de proyectos usando `shift=true` (*idmapped mounts* del kernel, para que los ficheros editados dentro sigan perteneciendo a tu usuario `1000:1000` en el host sin alterar permisos):
+   ```bash
+   incus config device add devbox proyectos disk \
+     source="/var/home/$USER/Proyectos" \
+     path="/home/$USER/Proyectos" \
+     shift=true
+   ```
+3. Conéctate desde la terminal (`incus exec devbox -- su - "$USER"`, tras crear tu usuario con UID `1000` dentro del contenedor) o desde **VS Code** mediante la extensión **Remote - SSH**, e instala ahí dentro tus agentes CLI (`opencode`, `antigravity`, *skills*, linters y herramientas). Antes de cambios grandes puedes crear o restaurar *snapshots* instantáneos con `incus snapshot create devbox limpio` y `incus snapshot restore devbox limpio`.
+
+### 6. Atajos de teclado esenciales (Niri)
 
 En sesión normal, `Mod` equivale a la tecla `Super` (Windows). Los atajos están adaptados a distribución de teclado español (`es`):
 

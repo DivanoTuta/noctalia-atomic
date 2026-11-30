@@ -14,13 +14,15 @@ modules:
         - lionheartp-Hyprland.repo
         - vscode.repo
     install:
-      # Evitar que los Recommends de niri instalen utilidades duplicadas o gnome-keyring
+      # Evitar que los Recommends de niri instalen utilidades duplicadas o gnome-keyring,
+      # y que incus arrastre incus-agent + la pila completa de VMs QEMU/OVMF/SPICE
       exclude:
         - fuzzel
         - waybar
         - swaylock
         - gnome-keyring
         - gnome-keyring-pam
+        - incus-agent
       packages:
         # Compositor, Shell y Greeter
         - niri
@@ -105,6 +107,8 @@ modules:
         # Desarrollo y Entornos Inmutables
         - distrobox
         - podman-compose
+        - incus
+        - incus-tools
         - code
 
         # Gaming y Rendimiento
@@ -154,6 +158,13 @@ modules:
             printf '\n-password   optional    pam_oo7.so use_authtok\n' >>"${pam_file}"
           fi
         done
+      - |
+        # Asegurar rangos subuid/subgid amplios para contenedores de sistema no privilegiados en Incus
+        for subid_file in /etc/subuid /etc/subgid; do
+          if [[ ! -f "${subid_file}" ]] || ! grep --quiet --extended-regexp '^root:' "${subid_file}"; then
+            printf 'root:1000000:1000000000\n' >>"${subid_file}"
+          fi
+        done
 
   - type: fonts
     fonts:
@@ -190,6 +201,7 @@ modules:
         - bluetooth.service
         - cups.service
         - greetd.service
+        - incus.socket
         - pcscd.socket
         - power-profiles-daemon.service
     user:
