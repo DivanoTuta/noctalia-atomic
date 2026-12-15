@@ -142,16 +142,29 @@ modules:
       - "authselect enable-feature with-fingerprint"
       - "glib-compile-schemas /usr/share/glib-2.0/schemas"
       - |
-        # Usar password-auth en greetd para autenticar solo con contraseña al iniciar sesión
-        # y desbloquear oo7 automáticamente (fprintd sigue activo en system-auth para sudo, bloqueo y Polkit)
+        # Usar password-auth en greetd (desbloqueo automático de oo7 al entrar) y en login
+        # (usado por noctalia-pam-helper en la pantalla de bloqueo para que la contraseña
+        # desbloquee al instante sin quedar bloqueada por pam_fprintd, incluso con la tapa
+        # cerrada; Noctalia mantiene la huella en paralelo vía D-Bus y fprintd sigue activo
+        # en system-auth para sudo y Polkit)
         greetd_pam="/usr/lib/pam.d/greetd"
-        if [[ -f "${greetd_pam}" ]]; then
-          sed --in-place --regexp-extended \
-            's/^(auth[[:space:]]+(substack|include)[[:space:]]+)system-auth$/\1password-auth/' \
-            "${greetd_pam}"
-          grep --quiet --extended-regexp \
-            '^auth[[:space:]]+(substack|include)[[:space:]]+password-auth$' \
-            "${greetd_pam}"
+        declare -i login_pam_updated=0
+        for pam_file in "${greetd_pam}" /usr/lib/pam.d/login /etc/pam.d/login; do
+          if [[ -f "${pam_file}" ]]; then
+            sed --in-place --follow-symlinks --regexp-extended \
+              's/^(auth[[:space:]]+(substack|include)[[:space:]]+)system-auth$/\1password-auth/' \
+              "${pam_file}"
+            grep --quiet --extended-regexp \
+              '^auth[[:space:]]+(substack|include)[[:space:]]+password-auth$' \
+              "${pam_file}"
+            if [[ "${pam_file}" == */login ]]; then
+              login_pam_updated=1
+            fi
+          fi
+        done
+        if ((login_pam_updated == 0)); then
+          printf '[ERROR] No se encontró ningún archivo PAM para login\n' >&2
+          exit 1
         fi
         for pam_file in /etc/pam.d/passwd "${greetd_pam}"; do
           if [[ -f "${pam_file}" ]] && ! grep --quiet --extended-regexp 'pam_oo7\.so.*use_authtok' "${pam_file}"; then

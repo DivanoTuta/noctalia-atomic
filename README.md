@@ -207,7 +207,7 @@ Cuando quieras actualizar manualmente al momento, abre **Actualizar Sistema** de
    sudo authselect enable-feature with-fingerprint
    ```
 > [!NOTE]
-> El inicio de sesión inicial en `greetd` (`noctalia-greeter`) usa la pila `password-auth` (solo contraseña) para evitar la doble petición contraseña + huella y garantizar que `pam_oo7.so` desbloquee automáticamente el llavero (`oo7-daemon`) al entrar al escritorio. Una vez iniciada la sesión, la huella queda activa en `system-auth` para `sudo`, el desbloqueo de pantalla de Noctalia y los diálogos de Polkit.
+> El inicio de sesión inicial en `greetd` (`noctalia-greeter`) y el servicio PAM `login` (usado por `noctalia-pam-helper` en la pantalla de bloqueo) usan la pila `password-auth` en `auth`. Así `greetd` evita la doble petición contraseña + huella y desbloquea automáticamente el llavero (`oo7-daemon`) al entrar, y en el bloqueo de pantalla la contraseña valida al instante sin quedar bloqueada por `pam_fprintd` (clave en modo portátil con tapa cerrada), mientras Noctalia ofrece la huella en paralelo vía `fprintd` (D-Bus) y `system-auth` mantiene la biometría activa para `sudo` y Polkit.
 
 ### 4. Tarjetas inteligentes (DNIe / PKCS#11) en navegadores Flatpak
 
