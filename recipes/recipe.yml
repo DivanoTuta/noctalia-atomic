@@ -92,6 +92,11 @@ modules:
         - ntfs-3g
         - ntfsprogs
         - dosfstools
+        - ddrescue
+        - testdisk
+        - gdisk
+        - hdparm
+        - f3
         - sushi
         - ffmpegthumbnailer
         - gvfs-mtp
